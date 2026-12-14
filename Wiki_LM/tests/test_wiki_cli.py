@@ -431,6 +431,25 @@ def test_status_reports_blocked_files(monkeypatch, tmp_path):
     assert out["pending"] == 0  # un .url.error n'est pas "pending"
 
 
+def test_status_ignores_companion_md(monkeypatch, tmp_path):
+    # Le .md d'accompagnement d'un PDF n'est jamais ingéré seul (ingest_raw_dir
+    # l'écarte) : il ne doit pas compter comme en attente pour toujours.
+    wiki = _wiki(monkeypatch, tmp_path)
+    (tmp_path / "raw" / "doc.pdf").write_bytes(b"%PDF-1.4")
+    (tmp_path / "raw" / "doc.md").write_text("---\ntags: [x]\n---\n")
+    (tmp_path / "raw" / "note.md").write_text("une note seule\n")
+    assert wiki._pending_files(tmp_path / "raw") == ["doc.pdf", "note.md"]
+
+
+def test_ingest_nothing_to_do_with_ingested_pdf_and_companion(monkeypatch, tmp_path):
+    wiki = _wiki(monkeypatch, tmp_path)
+    raw = tmp_path / "raw"
+    (raw / "doc.pdf").write_bytes(b"%PDF-1.4")
+    (raw / "doc.md").write_text("---\ntags: [x]\n---\n")
+    wiki.Ingestor(tmp_path, raw_path=raw)._mark_ingested("doc.pdf", "src-doc")
+    assert wiki.op_ingest() == {"status": "nothing_to_do", "queued": 0}
+
+
 def test_ingest_nothing_to_do(monkeypatch, tmp_path):
     wiki = _wiki(monkeypatch, tmp_path)
     assert wiki.op_ingest() == {"status": "nothing_to_do", "queued": 0}

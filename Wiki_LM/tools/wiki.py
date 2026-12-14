@@ -359,10 +359,17 @@ def _pending_files(raw: Path) -> list[str]:
         return []
     ingestor = Ingestor(_wiki_root(), raw_path=raw)
     manifest = ingestor._load_manifest()
+    # .md d'accompagnement d'un .pdf/.txt/.html de même nom : jamais ingéré seul
+    # (même règle que ingest_raw_dir), donc jamais « en attente ».
+    companions = {
+        f.with_suffix(".md").name for f in raw.iterdir()
+        if f.suffix.lower() in (".pdf", ".txt", ".html")
+    }
     return [
         f.name for f in sorted(raw.iterdir())
         if f.suffix in _INGESTABLE_SUFFIXES
         and f.name not in manifest
+        and f.name not in companions
         and f.name != ingestor._MANIFEST
     ]
 
