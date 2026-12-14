@@ -28,6 +28,7 @@ import json
 import os
 import re
 import unicodedata
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -1205,17 +1206,34 @@ class Ingestor:
                     user_tags = self._parse_raw_tags(path)
                     simple = self._parse_raw_simple(path)
                     note = _parse_note_from_url_file(path)
-                    # Contenu web, pas confidentiel par définition (politique LLM
-                    # Secretarius, 2026-09-30) : bascule temporaire sur web_llm
-                    # si fourni, restaurée après l'appel (self.llm est partagé
-                    # par toutes les méthodes internes, pas un paramètre passé).
-                    _prev_llm = self.llm
-                    if self.web_llm is not None:
-                        self.llm = self.web_llm
-                    try:
-                        slug = self.ingest(url, max_concepts=max_concepts, extra_tags=user_tags or None, rename_raw=False, note=note, local_note=simple)
-                    finally:
-                        self.llm = _prev_llm
+                    # Avec un texte (/c #tag texte url) : si le serveur refuse le
+                    # contenu (HTTP 4xx/5xx, page de blocage), la page est tirée
+                    # du texte seul, l'URL gardée en lien_source.
+                    web_content = None
+                    refused = False
+                    if note:
+                        try:
+                            web_content, _ = _read_source(url)
+                            refused = _is_error_page(web_content)
+                        except urllib.error.HTTPError as e:
+                            refused = True
+                            print(f"[ingest] Serveur : {e}")
+                    if refused:
+                        print("[ingest] Contenu refusé → page tirée du texte de la capture")
+                        # Texte de l'utilisateur, pas du web : modèle par défaut.
+                        slug = self.ingest(url, content=note, max_concepts=max_concepts, extra_tags=user_tags or None, rename_raw=False, local_note=True)
+                    else:
+                        # Contenu web, pas confidentiel par définition (politique LLM
+                        # Secretarius, 2026-09-30) : bascule temporaire sur web_llm
+                        # si fourni, restaurée après l'appel (self.llm est partagé
+                        # par toutes les méthodes internes, pas un paramètre passé).
+                        _prev_llm = self.llm
+                        if self.web_llm is not None:
+                            self.llm = self.web_llm
+                        try:
+                            slug = self.ingest(url, content=web_content, max_concepts=max_concepts, extra_tags=user_tags or None, rename_raw=False, note=note, local_note=simple)
+                        finally:
+                            self.llm = _prev_llm
                 else:
                     user_tags = self._parse_raw_tags(path)
                     companion = path.with_suffix(".md")

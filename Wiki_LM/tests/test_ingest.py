@@ -1085,3 +1085,86 @@ class TestRawCompanionNote:
     def test_lone_md_still_ingested(self, ingestor, raw_dir):
         (raw_dir / "20261128-120000-note.md").write_text("Une note seule.", encoding="utf-8")
         assert len(ingestor.ingest_raw_dir()) == 1
+
+
+class TestUrlRefuseeRepliSurNote:
+    """Serveur qui refuse le contenu (HTTP 4xx/5xx ou page de blocage) : si la
+    capture porte un texte (/c #tag texte url), la page est tirée du texte
+    seul, l'URL gardée en lien_source (2026-12-14, cas Medium 403)."""
+
+    URL = "https://auteur.medium.com/article-123"
+    NOTE = "un article sur différents moyens de générer un revenu silencieux"
+
+    def _capture(self, raw_dir, note=True):
+        contenu = f"{self.URL}\ntags: revenu_silencieux\n"
+        if note:
+            contenu += f"note: {self.NOTE}\n"
+        f = raw_dir / "20261214-184907-auteur-medium-com.url.md"
+        f.write_text(contenu, encoding="utf-8")
+        return f
+
+    @staticmethod
+    def _refus_403(monkeypatch):
+        import urllib.error
+
+        def refuse(url):
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        monkeypatch.setattr("ingest._read_url", refuse)
+
+    def test_403_avec_note_page_tiree_du_texte(self, ingestor, wiki_dir, raw_dir, monkeypatch):
+        self._refus_403(monkeypatch)
+        f = self._capture(raw_dir)
+        [slug] = ingestor.ingest_raw_dir()
+        page = (wiki_dir / "sources" / f"{slug}.md").read_text()
+        assert self.NOTE in page
+        assert f"lien_source: {self.URL}" in page
+        assert "revenu_silencieux" in page
+        assert "inaccessible" not in page
+        assert f.name in ingestor._load_manifest()
+
+    def test_page_de_blocage_avec_note_page_tiree_du_texte(self, ingestor, wiki_dir, raw_dir, monkeypatch):
+        monkeypatch.setattr("ingest._read_url",
+                            lambda url: "Sorry, you have been blocked. Cloudflare Ray ID: 42")
+        self._capture(raw_dir)
+        [slug] = ingestor.ingest_raw_dir()
+        page = (wiki_dir / "sources" / f"{slug}.md").read_text()
+        assert self.NOTE in page
+        assert "Cloudflare" not in page
+        assert f"lien_source: {self.URL}" in page
+
+    def test_403_sans_note_reste_en_attente(self, ingestor, raw_dir, monkeypatch):
+        self._refus_403(monkeypatch)
+        f = self._capture(raw_dir, note=False)
+        assert ingestor.ingest_raw_dir() == []
+        assert f.name not in ingestor._load_manifest()
+
+    def test_contenu_fourni_article_ingere_avec_note_un_seul_telechargement(
+            self, ingestor, wiki_dir, raw_dir, monkeypatch):
+        appels = []
+
+        def lit(url):
+            appels.append(url)
+            return "Texte complet de l'article sur le revenu passif. " * 20
+        monkeypatch.setattr("ingest._read_url", lit)
+        self._capture(raw_dir)
+        [slug] = ingestor.ingest_raw_dir()
+        page = (wiki_dir / "sources" / f"{slug}.md").read_text()
+        assert "## Note" in page and self.NOTE in page
+        assert appels == [self.URL]
+
+    def test_repli_sur_note_n_utilise_pas_web_llm(self, ingestor, raw_dir, monkeypatch):
+        # Le texte vient de l'utilisateur, pas du web : modèle par défaut.
+        self._refus_403(monkeypatch)
+        default_llm = ingestor.llm
+        ingestor.web_llm = object()
+        self._capture(raw_dir)
+        seen = {}
+
+        def fake_ingest(source, **kwargs):
+            seen["llm"] = ingestor.llm
+            seen["content"] = kwargs.get("content")
+            seen["local_note"] = kwargs.get("local_note")
+            return "src-test"
+        ingestor.ingest = fake_ingest
+        ingestor.ingest_raw_dir()
+        assert seen == {"llm": default_llm, "content": self.NOTE, "local_note": True}
