@@ -58,7 +58,7 @@ Deux profils, un seul installateur (détails : `openclaw-config/INSTALL.md`) :
 - **`lourd`** (machine type sanroque) : en plus Laya, courrier, cron, gog, Ollama local.
 
 ```bash
-git clone https://github.com/mauceri/Secretarius.git ~/Secretarius   # emplacement imposé
+git clone https://github.com/secretarius-ai/Secretarius.git ~/Secretarius   # emplacement imposé
 cd ~/Secretarius
 sudo ./amorcage-systeme.sh            # une fois : Docker, Node (NVM), openclaw, Tailscale, swap
 # se reconnecter (groupe docker), puis :

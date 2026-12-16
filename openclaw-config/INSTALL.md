@@ -14,7 +14,7 @@ Sans Laya (profil léger), seules les commandes tapées (`/q …`, `/c …`) son
 ## 1. Amorçage du système (une fois, avec sudo)
 
 ```bash
-git clone https://github.com/mauceri/Secretarius.git ~/Secretarius   # emplacement imposé
+git clone https://github.com/secretarius-ai/Secretarius.git ~/Secretarius   # emplacement imposé
 cd ~/Secretarius
 sudo ./amorcage-systeme.sh
 ```

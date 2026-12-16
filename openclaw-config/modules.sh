@@ -120,7 +120,7 @@ module_obfuscateur() {
   local obf_dir="${HOME}/obfuscator" venv="${WIKI_LM_PATH}/.venv"
   if [[ ! -d "$obf_dir" ]]; then
     info "Clonage de ${obf_dir} (proxy obfusqué, dépôt séparé de Secretarius)"
-    git clone https://github.com/mauceri/obfuscator.git "$obf_dir"
+    git clone https://github.com/secretarius-ai/obfuscator.git "$obf_dir"
   fi
   "${venv}/bin/pip" install -q fastapi uvicorn requests
   if [[ ! -f "${obf_dir}/artifacts/obfuscation_keys.json" ]]; then
